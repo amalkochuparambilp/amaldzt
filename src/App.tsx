@@ -10,9 +10,10 @@ import Skills from './components/Skills';
 import Resume from './components/Resume';
 import Contact from './components/Contact';
 import MiniApps from './components/MiniApps';
+import ResultViewer from './components/ResultViewer';
 import { AMAL_INFO } from './data';
 
-type Tab = 'home' | 'about' | 'collaborate' | 'projects' | 'skills' | 'resume' | 'apps' | 'contact';
+type Tab = 'home' | 'about' | 'collaborate' | 'projects' | 'skills' | 'resume' | 'apps' | 'contact' | 'result';
 
 export default function App() {
   const getInitialTab = (): Tab => {
@@ -20,6 +21,28 @@ export default function App() {
       const path = window.location.pathname.toLowerCase();
       const hash = window.location.hash.toLowerCase();
       const search = window.location.search;
+      const searchParams = new URLSearchParams(search);
+      const viewParam = (searchParams.get('view') || '').toLowerCase();
+
+      if (
+        path === '/result' ||
+        path.startsWith('/result/') ||
+        path === '/results' ||
+        path.startsWith('/results/') ||
+        path === '/mgu' ||
+        path.startsWith('/mgu/') ||
+        path === '/mgu-result' ||
+        path.startsWith('/mgu-result/') ||
+        hash === '#result' ||
+        hash === '#results' ||
+        hash === '#mgu' ||
+        hash === '#mgu-result' ||
+        viewParam === 'result' ||
+        viewParam === 'mgu'
+      ) {
+        return 'result';
+      }
+
       if (
         path.startsWith('/apps') ||
         path.startsWith('/miniapp') ||
@@ -46,7 +69,7 @@ export default function App() {
 
       // Check standard section hashes
       const cleanHash = hash.replace('#', '') as Tab;
-      const validTabs: Tab[] = ['home', 'about', 'collaborate', 'projects', 'skills', 'resume', 'apps', 'contact'];
+      const validTabs: Tab[] = ['home', 'about', 'collaborate', 'projects', 'skills', 'resume', 'apps', 'contact', 'result'];
       if (validTabs.includes(cleanHash)) {
         return cleanHash;
       }
@@ -108,10 +131,23 @@ export default function App() {
     return undefined;
   };
 
+  const getInitialResultParams = (): { examId?: string; prn?: string } => {
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const examId = searchParams.get('examid') || undefined;
+      const prn = searchParams.get('prn') || undefined;
+      return { examId, prn };
+    }
+    return {};
+  };
+
   const initialTabState = getInitialTab();
   const [activeTab, setActiveTab] = useState<Tab>(initialTabState);
   const [initialAppId, setInitialAppId] = useState<string | undefined>(getInitialApp);
   const [initialRoomId, setInitialRoomId] = useState<string | undefined>(getInitialRoom);
+  const [initialResultParams, setInitialResultParams] = useState<{ examId?: string; prn?: string }>(
+    getInitialResultParams
+  );
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -121,14 +157,46 @@ export default function App() {
       const tab = getInitialTab();
       const app = getInitialApp();
       const room = getInitialRoom();
+      const resultParams = getInitialResultParams();
 
       setActiveTab(tab);
       setInitialAppId(app);
       setInitialRoomId(room);
+      setInitialResultParams(resultParams);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Hidden Keyboard Shortcut: Ctrl+Shift+M (or Cmd+Shift+M / Alt+Shift+R) opens/toggles Result Viewer
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTypingTarget =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      const isCtrlShiftM = (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm';
+      const isAltShiftR = e.altKey && e.shiftKey && e.key.toLowerCase() === 'r';
+
+      if ((isCtrlShiftM || isAltShiftR) && !isTypingTarget) {
+        e.preventDefault();
+        setIsMobileMenuOpen(false);
+        setActiveTab((prev) => {
+          const next: Tab = prev === 'result' ? 'home' : 'result';
+          window.history.pushState(null, '', next === 'result' ? '/result' : '/#home');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return next;
+        });
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   const [batteryStatus, setBatteryStatus] = useState<{
@@ -215,10 +283,12 @@ export default function App() {
       {/* Global Ambient grid background */}
       <div className="absolute inset-0 grid-bg opacity-40 pointer-events-none z-0" />
 
-      {/* Printable Header */}
-      <div className="hidden print-only text-black p-4 font-mono text-xs border-b border-gray-300">
-        AMAL K P // PORTFOLIO & RESUME DOCUMENT
-      </div>
+      {/* Printable Header (Hidden on MGU Result Sheet so marksheet prints cleanly) */}
+      {activeTab !== 'result' && (
+        <div className="hidden print-only text-black p-4 font-mono text-xs border-b border-gray-300">
+          AMAL K P // PORTFOLIO & RESUME DOCUMENT
+        </div>
+      )}
 
       {/* Top Header Navigation */}
       <header className="sticky top-0 z-40 bg-[#050505]/90 backdrop-blur-md border-b border-white/10 px-4 sm:px-8 xl:px-10 h-20 flex items-center justify-between no-print select-none gap-4">
@@ -389,6 +459,13 @@ export default function App() {
             )}
             {activeTab === 'contact' && (
               <Contact />
+            )}
+            {activeTab === 'result' && (
+              <ResultViewer
+                initialExamId={initialResultParams.examId}
+                initialPrn={initialResultParams.prn}
+                onExit={() => handleNavigate('home')}
+              />
             )}
           </motion.div>
         </AnimatePresence>
